@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "main": ".open-next/worker.js",
+  "name": "wacrm",
+  "compatibility_date": "2026-08-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      // Self-reference service binding; service name must match the worker name above
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "wacrm"
+    }
+  ],
+  "images": {
+    "binding": "IMAGES"
+  },
+  // Public (non-secret) runtime variables only.
+  // NEVER put SUPABASE_SERVICE_ROLE_KEY, ENCRYPTION_KEY, or META_APP_SECRET here!
+  // For local preview, put secrets in `.dev.vars` (gitignored).
+  // For production, upload them with `npx wrangler secret put <NAME>` or in the Cloudflare dashboard.
+  "vars": {
+    "NEXT_PUBLIC_SUPABASE_URL": "https://inwutiecexuulntddthp.supabase.co",
+    "NEXT_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_Oq6JmMldEzoWCI3u7LC_nw_eQKXIrMI",
+    "NEXT_PUBLIC_APP_LOCALE": "en",
+    "NEXT_PUBLIC_SITE_URL": "http://localhost:3000"
+  }
+}

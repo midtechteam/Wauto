@@ -1,0 +1,6 @@
+# Local Cloudflare Workers secrets for `npm run preview` (copy to `.dev.vars`).
+# In production, set these via `npx wrangler secret put <NAME>` or the Cloudflare Dashboard.
+NEXTJS_ENV=development
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+ENCRYPTION_KEY=your-64-char-hex-key-here
+META_APP_SECRET=your-meta-app-secret
