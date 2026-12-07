@@ -220,8 +220,8 @@ export function SettingsOverview({
   return (
     <section className="animate-in fade-in-50 duration-200">
       {/* Identity */}
-      <Card className="flex-row items-center gap-4 px-5 py-5">
-        <Avatar size="lg" className="size-14">
+      <Card className="flex-row items-center gap-4 bg-gradient-to-r from-card via-card to-primary-soft/40 px-5 py-5">
+        <Avatar size="lg" className="size-14 ring-2 ring-primary/20">
           {profile?.avatar_url ? (
             <AvatarImage src={profile.avatar_url} alt={displayName} />
           ) : null}
@@ -258,12 +258,12 @@ export function SettingsOverview({
               type="button"
               onClick={() => onSelect(section)}
               className={cn(
-                'group flex items-start gap-3.5 rounded-xl border border-border bg-card p-4 text-left transition-colors',
-                'hover:border-primary-soft-2 hover:bg-card-2',
+                'group flex cursor-pointer items-start gap-3.5 rounded-2xl border border-border/80 bg-card p-4 text-left shadow-2xs transition-all duration-150',
+                'hover:border-primary/40 hover:bg-card-2 hover:shadow-md hover:shadow-primary/5',
               )}
             >
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
-                <Icon className="size-4" />
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary ring-1 ring-primary/20 transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                <Icon className="size-4.5" />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold text-foreground">

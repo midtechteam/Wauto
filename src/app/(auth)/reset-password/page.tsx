@@ -30,6 +30,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { CheckCircle, KeyRound, Loader2, MailX } from "lucide-react";
+import { BrandLogo } from "@/components/brand/brand-logo";
 
 type Status = "checking" | "ready" | "expired" | "done";
 
@@ -93,13 +94,16 @@ export default function ResetPasswordPage() {
 
   if (status === "expired") {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background px-4">
-        <Card className="w-full max-w-md border-border bg-card">
+      <div className="flex min-h-screen items-center justify-center bg-background bg-[radial-gradient(ellipse_at_top,var(--primary-soft),transparent_55%)] px-4 py-8">
+        <Card className="w-full max-w-md rounded-2xl border-border/80 bg-card shadow-xl shadow-primary/5">
           <CardHeader className="items-center text-center">
-            <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-amber-500/10">
-              <MailX className="h-6 w-6 text-amber-400" />
+            <div className="mb-2 flex items-center gap-2.5">
+              <BrandLogo size="lg" />
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/10 ring-1 ring-amber-500/20">
+                <MailX className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+              </div>
             </div>
-            <CardTitle className="text-xl text-foreground">
+            <CardTitle className="text-xl font-semibold tracking-tight text-foreground">
               {t("expiredTitle")}
             </CardTitle>
             <CardDescription className="text-muted-foreground">
@@ -108,7 +112,7 @@ export default function ResetPasswordPage() {
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             <Link href="/forgot-password">
-              <Button className="h-10 w-full bg-primary text-primary-foreground hover:bg-primary/90">
+              <Button className="h-10 w-full bg-primary text-primary-foreground shadow-sm shadow-primary/25 hover:bg-primary-hover">
                 {t("requestNewLink")}
               </Button>
             </Link>
@@ -128,13 +132,16 @@ export default function ResetPasswordPage() {
 
   if (status === "done") {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background px-4">
-        <Card className="w-full max-w-md border-border bg-card">
+      <div className="flex min-h-screen items-center justify-center bg-background bg-[radial-gradient(ellipse_at_top,var(--primary-soft),transparent_55%)] px-4 py-8">
+        <Card className="w-full max-w-md rounded-2xl border-border/80 bg-card shadow-xl shadow-primary/5">
           <CardHeader className="items-center text-center">
-            <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
-              <CheckCircle className="h-6 w-6 text-primary" />
+            <div className="mb-2 flex items-center gap-2.5">
+              <BrandLogo size="lg" />
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 ring-1 ring-primary/20">
+                <CheckCircle className="h-5 w-5 text-primary" />
+              </div>
             </div>
-            <CardTitle className="text-xl text-foreground">
+            <CardTitle className="text-xl font-semibold tracking-tight text-foreground">
               {t("successTitle")}
             </CardTitle>
             <CardDescription className="text-muted-foreground">
@@ -143,7 +150,7 @@ export default function ResetPasswordPage() {
           </CardHeader>
           <CardContent>
             <Button
-              className="h-10 w-full bg-primary text-primary-foreground hover:bg-primary/90"
+              className="h-10 w-full bg-primary text-primary-foreground shadow-sm shadow-primary/25 hover:bg-primary-hover"
               onClick={() => {
                 // Full-page navigation, like /login: the middleware
                 // gating /dashboard must see the session cookies on a
@@ -162,13 +169,16 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <Card className="w-full max-w-md border-border bg-card">
+    <div className="flex min-h-screen items-center justify-center bg-background bg-[radial-gradient(ellipse_at_top,var(--primary-soft),transparent_55%)] px-4 py-8">
+      <Card className="w-full max-w-md rounded-2xl border-border/80 bg-card shadow-xl shadow-primary/5">
         <CardHeader className="items-center text-center">
-          <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
-            <KeyRound className="h-6 w-6 text-primary" />
+          <div className="mb-2 flex items-center gap-2.5">
+            <BrandLogo size="lg" />
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 ring-1 ring-primary/20">
+              <KeyRound className="h-5 w-5 text-primary" />
+            </div>
           </div>
-          <CardTitle className="text-xl text-foreground">{t("title")}</CardTitle>
+          <CardTitle className="text-xl font-semibold tracking-tight text-foreground">{t("title")}</CardTitle>
           <CardDescription className="text-muted-foreground">
             {t("desc")}
           </CardDescription>
@@ -176,13 +186,13 @@ export default function ResetPasswordPage() {
         <CardContent>
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             {error && (
-              <div className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+              <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-600 dark:text-red-400">
                 {error}
               </div>
             )}
 
             <div className="flex flex-col gap-2">
-              <Label htmlFor="password" className="text-muted-foreground">
+              <Label htmlFor="password" className="text-foreground/80">
                 {t("passwordLabel")}
               </Label>
               <Input
@@ -193,12 +203,12 @@ export default function ResetPasswordPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+                className="h-10 border-border bg-background/70 text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20 dark:bg-muted/50"
               />
             </div>
 
             <div className="flex flex-col gap-2">
-              <Label htmlFor="confirmPassword" className="text-muted-foreground">
+              <Label htmlFor="confirmPassword" className="text-foreground/80">
                 {t("confirmPasswordLabel")}
               </Label>
               <Input
@@ -209,14 +219,14 @@ export default function ResetPasswordPage() {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
-                className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+                className="h-10 border-border bg-background/70 text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20 dark:bg-muted/50"
               />
             </div>
 
             <Button
               type="submit"
               disabled={saving}
-              className="mt-2 h-10 w-full bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+              className="mt-2 h-10 w-full bg-primary text-primary-foreground shadow-sm shadow-primary/25 hover:bg-primary-hover disabled:opacity-50"
             >
               {saving ? t("saving") : t("submit")}
             </Button>

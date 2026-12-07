@@ -1,179 +1,277 @@
-'use client'
+"use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
-import { useTranslations } from 'next-intl'
-
-import { createClient } from '@/lib/supabase/client'
-import { useAuth } from '@/hooks/use-auth'
-import { useRealtime } from '@/hooks/use-realtime'
-import { Button } from '@/components/ui/button'
-import { loadActivity } from '@/lib/dashboard/queries'
-import type { ActivityItem } from '@/lib/dashboard/types'
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
-  browserTimeZone,
-  loadOverview,
-  needsSetup,
-  parseOverviewRange,
-  type DashboardOverview,
-  type OverviewRange,
-} from '@/lib/dashboard/overview'
-import { derivePresence } from '@/lib/presence'
+  ArrowRight,
+  Bell,
+  GitBranch,
+  MessageSquare,
+  Radio,
+  Settings,
+  Users,
+} from "lucide-react";
 
-import { ActivityFeed } from '@/components/dashboard/activity-feed'
-import { AttentionRow } from '@/components/dashboard/attention-row'
-import { CampaignsCard } from '@/components/dashboard/campaigns-card'
-import { KpiRow } from '@/components/dashboard/kpi-row'
-import { MessageVolumeCard } from '@/components/dashboard/message-volume-card'
-import { OverviewHeader } from '@/components/dashboard/overview-header'
-import { PipelineCard } from '@/components/dashboard/pipeline-card'
-import { ReplyQueueCard } from '@/components/dashboard/reply-queue-card'
-import { SetupChecklist } from '@/components/dashboard/setup-checklist'
-import { TeamCard } from '@/components/dashboard/team-card'
+import { createClient } from "@/lib/supabase/client";
+import { useAuth } from "@/hooks/use-auth";
+import { useTotalUnread } from "@/hooks/use-total-unread";
+import { useUnreadNotifications } from "@/hooks/use-unread-notifications";
+import { buttonVariants } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 
-const POLL_MS = 60_000
-const REALTIME_DEBOUNCE_MS = 2_000
-
-export default function DashboardPage() {
-  return (
-    <Suspense fallback={null}>
-      <DashboardPageInner />
-    </Suspense>
-  )
+interface RecentThread {
+  id: string;
+  last_message_text: string | null;
+  last_message_at: string | null;
+  unread_count: number;
+  status: string;
+  contact: {
+    name: string | null;
+    phone: string;
+  } | null;
 }
 
-function DashboardPageInner() {
-  const t = useTranslations('Dashboard.overview')
-  const router = useRouter()
-  const searchParams = useSearchParams()
-  const range = parseOverviewRange(searchParams.get('range'))
-  const { defaultCurrency, profile } = useAuth()
+const CUSTOMER_MODULES = [
+  {
+    href: "/inbox",
+    title: "Inbox",
+    description: "Reply to customer conversations and manage active threads.",
+    icon: MessageSquare,
+  },
+  {
+    href: "/contacts",
+    title: "Contacts",
+    description: "Browse customer profiles, tags, and custom details.",
+    icon: Users,
+  },
+  {
+    href: "/pipelines",
+    title: "Pipelines",
+    description: "Track deals and move opportunities through stages.",
+    icon: GitBranch,
+  },
+  {
+    href: "/broadcasts",
+    title: "Broadcasts",
+    description: "View and send approved WhatsApp campaign messages.",
+    icon: Radio,
+  },
+  {
+    href: "/notifications",
+    title: "Notifications",
+    description: "Stay updated on conversation assignments and alerts.",
+    icon: Bell,
+  },
+  {
+    href: "/settings",
+    title: "Settings",
+    description: "Update your profile, appearance, and workspace preferences.",
+    icon: Settings,
+  },
+] as const;
 
-  const [overview, setOverview] = useState<DashboardOverview | null>(null)
-  const [failed, setFailed] = useState(false)
-  const [activity, setActivity] = useState<ActivityItem[] | null>(null)
-  const [activityLoading, setActivityLoading] = useState(true)
-  const [now, setNow] = useState(() => Date.now())
-  const requestRef = useRef(0)
-  const debounceRef = useRef<number | null>(null)
-
-  const refresh = useCallback((days: OverviewRange) => {
-    const request = ++requestRef.current
-    loadOverview(createClient(), days, browserTimeZone())
-      .then((data) => {
-        if (request !== requestRef.current) return
-        setOverview(data)
-        setFailed(false)
-        setNow(Date.now())
-      })
-      .catch((err) => {
-        if (request !== requestRef.current) return
-        console.error('[dashboard] overview failed:', err)
-        setFailed(true)
-      })
-  }, [])
+export default function CustomerDashboardPage() {
+  const router = useRouter();
+  const { profile, accountId, isPlatformAdmin, loading } = useAuth();
+  const totalUnread = useTotalUnread();
+  const unreadNotifications = useUnreadNotifications();
+  const [recentThreads, setRecentThreads] = useState<RecentThread[]>([]);
+  const [threadsLoading, setThreadsLoading] = useState(true);
 
   useEffect(() => {
-    refresh(range)
-  }, [range, refresh])
+    if (!loading && isPlatformAdmin) {
+      router.replace("/admin");
+    }
+  }, [loading, isPlatformAdmin, router]);
 
   useEffect(() => {
-    loadActivity(createClient(), 50)
-      .then(setActivity)
-      .catch((err) => console.error('[dashboard] activity failed:', err))
-      .finally(() => setActivityLoading(false))
-  }, [])
+    if (!accountId || isPlatformAdmin) return;
+    let cancelled = false;
+    const supabase = createClient();
 
-  useEffect(() => {
-    const tick = window.setInterval(() => {
-      setNow(Date.now())
-      if (document.visibilityState === 'visible') refresh(range)
-    }, POLL_MS)
-    return () => window.clearInterval(tick)
-  }, [range, refresh])
+    (async () => {
+      try {
+        const { data } = await supabase
+          .from("conversations")
+          .select(
+            "id, last_message_text, last_message_at, unread_count, status, contact:contacts(name, phone)",
+          )
+          .eq("account_id", accountId)
+          .order("last_message_at", { ascending: false, nullsFirst: false })
+          .limit(5);
+        if (cancelled) return;
+        const rows = (data ?? []).map((row) => ({
+          id: row.id as string,
+          last_message_text: row.last_message_text as string | null,
+          last_message_at: row.last_message_at as string | null,
+          unread_count: (row.unread_count as number) ?? 0,
+          status: row.status as string,
+          contact: Array.isArray(row.contact)
+            ? ((row.contact[0] as { name: string | null; phone: string } | undefined) ??
+              null)
+            : (row.contact as { name: string | null; phone: string } | null),
+        }));
+        setRecentThreads(rows);
+      } finally {
+        if (!cancelled) setThreadsLoading(false);
+      }
+    })();
 
-  useEffect(
-    () => () => {
-      if (debounceRef.current) window.clearTimeout(debounceRef.current)
-    },
-    [],
-  )
+    return () => {
+      cancelled = true;
+    };
+  }, [accountId, isPlatformAdmin]);
 
-  const scheduleRefresh = useCallback(() => {
-    if (debounceRef.current) window.clearTimeout(debounceRef.current)
-    debounceRef.current = window.setTimeout(() => refresh(range), REALTIME_DEBOUNCE_MS)
-  }, [range, refresh])
+  if (isPlatformAdmin) return null;
 
-  useRealtime({
-    channelName: 'dashboard-overview',
-    onMessageEvent: scheduleRefresh,
-    onConversationEvent: scheduleRefresh,
-  })
-
-  const handleRangeChange = useCallback(
-    (next: OverviewRange) => {
-      const params = new URLSearchParams(searchParams.toString())
-      params.set('range', String(next))
-      setFailed(false)
-      router.replace(`/dashboard?${params.toString()}`, { scroll: false })
-    },
-    [router, searchParams],
-  )
-
-  const data = overview?.days === range ? overview : null
-
-  const onlineCount = useMemo(
-    () =>
-      (overview?.replies.team ?? []).filter(
-        (m) => derivePresence(m.presence ?? undefined, m.lastSeenAt, now) === 'online',
-      ).length,
-    [overview, now],
-  )
-
-  if (failed && !data) {
-    return (
-      <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-16 text-center">
-        <p className="text-sm text-muted-foreground">{t('loadFailed')}</p>
-        <Button variant="outline" size="sm" onClick={() => refresh(range)}>
-          {t('retry')}
-        </Button>
-      </div>
-    )
-  }
+  const firstName = profile?.full_name?.trim().split(/\s+/)[0] || null;
 
   return (
-    <div className="space-y-4">
-      <OverviewHeader
-        data={data}
-        now={now}
-        name={profile?.full_name ?? null}
-        range={range}
-        onRangeChange={handleRangeChange}
-      />
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight text-foreground">
+            {firstName ? `Welcome back, ${firstName}` : "Workspace"}
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Quick overview of your conversations, contacts, and daily CRM tools.
+          </p>
+        </div>
+        <Link href="/inbox" className={buttonVariants({ size: "sm" })}>
+          <MessageSquare className="size-4" />
+          Open Inbox
+          {totalUnread > 0 ? (
+            <span className="ml-1 rounded-full bg-white/20 px-1.5 py-0.5 text-[10px] font-semibold">
+              {totalUnread}
+            </span>
+          ) : null}
+        </Link>
+      </div>
 
-      {data && needsSetup(data.setup) ? (
-        <SetupChecklist setup={data.setup} />
-      ) : (
-        <>
-          <AttentionRow data={data} now={now} onlineCount={onlineCount} />
-          <KpiRow data={data} currency={defaultCurrency} />
-
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-            <MessageVolumeCard data={data} />
-            <ReplyQueueCard data={data} now={now} />
+      {/* Customer-facing summary stats (no customer IDs shown) */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Card size="sm" className="px-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-muted-foreground">
+              Unread Conversations
+            </span>
+            <span className="flex size-7 items-center justify-center rounded-lg bg-primary-soft text-primary">
+              <MessageSquare className="size-3.5" />
+            </span>
           </div>
+          <p className="mt-2 text-2xl font-semibold tabular-nums text-foreground">
+            {totalUnread}
+          </p>
+        </Card>
+        <Card size="sm" className="px-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-muted-foreground">
+              Unread Notifications
+            </span>
+            <span className="flex size-7 items-center justify-center rounded-lg bg-primary-soft text-primary">
+              <Bell className="size-3.5" />
+            </span>
+          </div>
+          <p className="mt-2 text-2xl font-semibold tabular-nums text-foreground">
+            {unreadNotifications}
+          </p>
+        </Card>
+      </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
-            <PipelineCard data={data} currency={defaultCurrency} />
-            <TeamCard data={data} now={now} />
-            <div className="lg:col-span-2 2xl:col-span-1">
-              <CampaignsCard data={data} />
+      {/* Quick Workspace Modules */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {CUSTOMER_MODULES.map((mod) => {
+          const Icon = mod.icon;
+          return (
+            <Link key={mod.href} href={mod.href} className="group block">
+              <Card className="h-full transition-all hover:border-primary/40 hover:shadow-md hover:shadow-primary/5">
+                <CardHeader className="flex-row items-start gap-3 space-y-0">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary ring-1 ring-primary/20 transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                    <Icon className="size-4.5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <CardTitle className="flex items-center justify-between text-sm">
+                      <span>{mod.title}</span>
+                      <ArrowRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+                    </CardTitle>
+                    <CardDescription className="mt-1 text-xs">
+                      {mod.description}
+                    </CardDescription>
+                  </div>
+                </CardHeader>
+              </Card>
+            </Link>
+          );
+        })}
+      </div>
+
+      {/* Recent Conversations (names/phones only, zero IDs displayed) */}
+      <Card>
+        <CardHeader className="flex-row items-center justify-between space-y-0">
+          <div>
+            <CardTitle>Recent Conversations</CardTitle>
+            <CardDescription>
+              Latest customer threads in your workspace
+            </CardDescription>
+          </div>
+          <Link
+            href="/inbox"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            View all
+          </Link>
+        </CardHeader>
+        <CardContent>
+          {threadsLoading ? (
+            <p className="py-4 text-sm text-muted-foreground">
+              Loading recent conversations…
+            </p>
+          ) : recentThreads.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+              No conversations yet. Messages will appear here once customers
+              reach out.
             </div>
-          </div>
-
-          <ActivityFeed items={activity} loading={activityLoading} />
-        </>
-      )}
+          ) : (
+            <div className="divide-y divide-border/70">
+              {recentThreads.map((thread) => {
+                const displayName =
+                  thread.contact?.name || thread.contact?.phone || "Contact";
+                return (
+                  <Link
+                    key={thread.id}
+                    href={`/inbox?c=${encodeURIComponent(thread.id)}`}
+                    className="flex items-center justify-between gap-3 py-3 transition-colors hover:bg-primary-soft/30 rounded-lg px-2 -mx-2"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-foreground">
+                        {displayName}
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {thread.last_message_text || "No message preview"}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {thread.unread_count > 0 ? (
+                        <Badge>{thread.unread_count} unread</Badge>
+                      ) : (
+                        <Badge variant="outline">{thread.status}</Badge>
+                      )}
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
-  )
+  );
 }

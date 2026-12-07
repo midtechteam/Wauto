@@ -10,7 +10,7 @@ import { NextRequest } from "next/server";
 //                      i.e. the freshly *rotated* auth token. The whole point
 //                      of the test is that these must survive onto whatever
 //                      response the middleware returns — including redirects.
-let mockUser: { id: string } | null = null;
+let mockUser: { id: string; app_metadata?: Record<string, unknown> } | null = null;
 let refreshedCookies: Array<{
   name: string;
   value: string;
@@ -136,5 +136,61 @@ describe("middleware — every dashboard route requires a session", () => {
 
     expect(res.status).toBe(307);
     expect(new URL(res.headers.get("location")!).pathname).toBe("/login");
+  });
+});
+
+describe("middleware — admin access control", () => {
+  it("redirects unauthenticated visitors on /admin to /login", async () => {
+    mockUser = null;
+    const res = await middleware(new NextRequest("https://app.test/admin"));
+    expect(res.status).toBe(307);
+    expect(new URL(res.headers.get("location")!).pathname).toBe("/login");
+  });
+
+  it("redirects non-admin customer accounts away from /admin to /dashboard", async () => {
+    mockUser = { id: "customer-1", app_metadata: { role: "user" } };
+    const res = await middleware(
+      new NextRequest("https://app.test/admin/whatsapp-automation"),
+    );
+    expect(res.status).toBe(307);
+    expect(new URL(res.headers.get("location")!).pathname).toBe("/dashboard");
+  });
+
+  it("blocks non-admin customer accounts on /api/admin/* with 403", async () => {
+    mockUser = { id: "customer-1" };
+    const res1 = await middleware(
+      new NextRequest("https://app.test/api/admin/whatsapp-automation"),
+    );
+    expect(res1.status).toBe(403);
+    const res2 = await middleware(
+      new NextRequest("https://app.test/api/admin/overview"),
+    );
+    expect(res2.status).toBe(403);
+  });
+
+  it("redirects signed-in admin from /login and /dashboard to /admin", async () => {
+    mockUser = { id: "admin-1", app_metadata: { role: "admin" } };
+
+    const fromLogin = await middleware(new NextRequest("https://app.test/login"));
+    expect(fromLogin.status).toBe(307);
+    expect(new URL(fromLogin.headers.get("location")!).pathname).toBe("/admin");
+
+    const fromDash = await middleware(new NextRequest("https://app.test/dashboard"));
+    expect(fromDash.status).toBe(307);
+    expect(new URL(fromDash.headers.get("location")!).pathname).toBe("/admin");
+  });
+
+  it("allows signed-in admin onto all Admin sidebar routes", async () => {
+    mockUser = { id: "admin-1", app_metadata: { role: "admin" } };
+    for (const route of [
+      "/admin",
+      "/admin/customers",
+      "/admin/finance",
+      "/admin/current-dashboard",
+      "/admin/whatsapp-automation",
+    ]) {
+      const res = await middleware(new NextRequest(`https://app.test${route}`));
+      expect(res.headers.get("location")).toBeNull();
+    }
   });
 });

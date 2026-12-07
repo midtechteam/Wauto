@@ -13,6 +13,8 @@ import { applyUnreadChange, type UnreadChange } from "@/lib/inbox/unread-set";
  * Lives on its own realtime channel (distinct from the inbox page's
  * "inbox-realtime") so both can coexist without sharing state.
  */
+let nextChannelSeq = 0;
+
 export function useTotalUnread(): number {
   const [total, setTotal] = useState(0);
 
@@ -45,7 +47,7 @@ export function useTotalUnread(): number {
     })();
 
     const channel = supabase
-      .channel("total-unread-realtime")
+      .channel(`total-unread-realtime:${++nextChannelSeq}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "conversations" },

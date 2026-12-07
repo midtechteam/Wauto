@@ -97,10 +97,10 @@ function ModeCard({
       aria-checked={isActive}
       aria-label={t("useMode", { mode: t(`modes.${mode}`) })}
       className={cn(
-        "flex items-center gap-3 rounded-lg border bg-card p-4 text-left transition-colors",
+        "flex cursor-pointer items-center gap-3 rounded-2xl border bg-card p-4 text-left shadow-2xs transition-all",
         isActive
-          ? "border-primary/60 ring-2 ring-primary/40"
-          : "border-border hover:border-border hover:bg-muted/40",
+          ? "border-primary/60 ring-2 ring-primary/35"
+          : "border-border/80 hover:border-primary/40 hover:bg-card-2",
       )}
     >
       <span
@@ -145,10 +145,10 @@ function ThemeCard({
       aria-pressed={isActive}
       aria-label={t("useTheme", { name })}
       className={cn(
-        "flex flex-col gap-3 rounded-lg border bg-card p-4 text-left transition-colors",
+        "flex cursor-pointer flex-col gap-3 rounded-2xl border bg-card p-4 text-left shadow-2xs transition-all",
         isActive
-          ? "border-primary/60 ring-2 ring-primary/40"
-          : "border-border hover:border-border hover:bg-muted/40",
+          ? "border-primary/60 ring-2 ring-primary/35"
+          : "border-border/80 hover:border-primary/40 hover:bg-card-2",
       )}
     >
       <div className="flex items-center justify-between">

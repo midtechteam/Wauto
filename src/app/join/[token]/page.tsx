@@ -37,6 +37,7 @@ import {
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { BrandLogo } from '@/components/brand/brand-logo';
 import {
   Card,
   CardContent,
@@ -211,10 +212,13 @@ export default function JoinPage() {
   // ----- Loading state (peek pending OR auth not yet resolved) -----
   if (peek === null || authedUserId === undefined) {
     return (
-      <Card className="w-full max-w-md border-border bg-card">
+      <Card className="w-full max-w-md rounded-2xl border-border/80 bg-card shadow-xl shadow-primary/5">
         <CardContent className="flex flex-col items-center gap-3 py-12">
-          <Loader2 className="size-6 animate-spin text-primary" />
-          <p className="text-sm text-muted-foreground">{t('verifying')}</p>
+          <BrandLogo size="lg" />
+          <div className="flex items-center gap-2">
+            <Loader2 className="size-4 animate-spin text-primary" />
+            <p className="text-sm text-muted-foreground">{t('verifying')}</p>
+          </div>
         </CardContent>
       </Card>
     );
@@ -224,10 +228,13 @@ export default function JoinPage() {
   if (!peek.ok) {
     const failKey = FAIL_KEY[peek.reason];
     return (
-      <Card className="w-full max-w-md border-border bg-card">
+      <Card className="w-full max-w-md rounded-2xl border-border/80 bg-card shadow-xl shadow-primary/5">
         <CardHeader className="items-center text-center">
-          <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-red-500/10">
-            <MailX className="h-6 w-6 text-red-400" />
+          <div className="mb-2 flex items-center gap-2.5">
+            <BrandLogo size="lg" />
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-red-500/10 ring-1 ring-red-500/20">
+              <MailX className="h-5 w-5 text-red-600 dark:text-red-400" />
+            </div>
           </div>
           <CardTitle className="text-xl text-foreground">
             {t(`fail.${failKey}Title`)}
@@ -286,10 +293,13 @@ export default function JoinPage() {
   // ----- Peek OK -----
   const inviteHeader = (
     <CardHeader className="items-center text-center">
-      <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
-        <UsersRound className="h-6 w-6 text-primary" />
+      <div className="mb-2 flex items-center gap-2.5">
+        <BrandLogo size="lg" />
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 ring-1 ring-primary/20">
+          <UsersRound className="h-5 w-5 text-primary" />
+        </div>
       </div>
-      <CardTitle className="text-xl text-foreground">
+      <CardTitle className="text-xl font-semibold tracking-tight text-foreground">
         {t.rich('invitedTo', {
           name: peek.account_name,
           account: (chunks) => <span className="text-primary">{chunks}</span>,
@@ -318,7 +328,7 @@ export default function JoinPage() {
   if (authedUserId) {
     return (
       <>
-        <Card className="w-full max-w-md border-border bg-card">
+        <Card className="w-full max-w-md rounded-2xl border-border/80 bg-card shadow-xl shadow-primary/5">
           {inviteHeader}
           <CardContent className="flex flex-col gap-3">
             <Button
@@ -405,7 +415,7 @@ export default function JoinPage() {
 
   // ----- Not authed: prompt to sign up or sign in -----
   return (
-    <Card className="w-full max-w-md border-border bg-card">
+    <Card className="w-full max-w-md rounded-2xl border-border/80 bg-card shadow-xl shadow-primary/5">
       {inviteHeader}
       <CardContent className="flex flex-col gap-2">
         <Link href={`/signup?invite=${encodeURIComponent(token!)}`}>
