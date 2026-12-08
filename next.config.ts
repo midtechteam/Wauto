@@ -1,7 +1,92 @@
+import fs from "node:fs";
+import path from "node:path";
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
+
+function stripJsoncComments(source: string): string {
+  let out = "";
+  let inString = false;
+  let escaped = false;
+
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i];
+    const next = source[i + 1];
+
+    if (inString) {
+      out += ch;
+      if (escaped) {
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      continue;
+    }
+
+    if (ch === "/" && next === "/") {
+      while (i < source.length && source[i] !== "\n") i++;
+      if (i < source.length) out += "\n";
+      continue;
+    }
+
+    if (ch === "/" && next === "*") {
+      i += 2;
+      while (i < source.length && !(source[i] === "*" && source[i + 1] === "/")) {
+        i++;
+      }
+      i++;
+      continue;
+    }
+
+    out += ch;
+  }
+
+  return out;
+}
+
+/**
+ * Fall back to the public `vars` in wrangler.jsonc when Cloudflare CI runs
+ * `next build` without duplicating them as Build environment variables.
+ * Never overrides explicit env vars (`.env.local` or CI Build variables).
+ */
+function loadWranglerFallbackEnv(): Record<string, string> {
+  const keys = [
+    "NEXT_PUBLIC_SUPABASE_URL",
+    "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+  ] as const;
+
+  let wranglerVars: Record<string, string> = {};
+  try {
+    const raw = fs.readFileSync(
+      path.join(process.cwd(), "wrangler.jsonc"),
+      "utf8",
+    );
+    const parsed = JSON.parse(stripJsoncComments(raw)) as {
+      vars?: Record<string, string>;
+    };
+    wranglerVars = parsed.vars ?? {};
+  } catch {
+    // Missing or unreadable wrangler.jsonc — rely on process.env only.
+  }
+
+  const resolved: Record<string, string> = {};
+  for (const key of keys) {
+    const value = process.env[key] || wranglerVars[key];
+    if (value) {
+      resolved[key] = value;
+    }
+  }
+  return resolved;
+}
 
 /**
  * Baseline security headers applied to every response.
@@ -68,6 +153,7 @@ const APP_LOCALE = ["en", "pt", "es", "ko"].includes(process.env.NEXT_PUBLIC_APP
   : "en";
 
 const nextConfig: NextConfig = {
+  env: loadWranglerFallbackEnv(),
   turbopack: {
     resolveAlias: {
       "@app-messages": `./messages/${APP_LOCALE}.json`,
