@@ -127,7 +127,7 @@ export function AdminSidebar({ open = false, onClose }: AdminSidebarProps) {
             <BrandLogo size="md" />
             <div className="flex min-w-0 items-center gap-1.5">
               <span className="truncate text-[15px] font-bold tracking-tight text-sidebar-foreground">
-                wacrm
+                Zpecto
               </span>
               <span className="rounded-full border border-primary bg-primary px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-primary-foreground shadow-2xs">
                 ADMIN
