@@ -1,9 +1,15 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "main": ".open-next/worker.js",
-  "name": "wacrm",
-  "compatibility_date": "2026-08-01",
+  "name": "wauto",
+  "compatibility_date": "2026-12-07",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "keep_vars": true,
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true },
+    "traces": { "enabled": true }
+  },
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
@@ -12,7 +18,7 @@
     {
       // Self-reference service binding; service name must match the worker name above
       "binding": "WORKER_SELF_REFERENCE",
-      "service": "wacrm"
+      "service": "wauto"
     }
   ],
   "images": {
@@ -26,6 +32,6 @@
     "NEXT_PUBLIC_SUPABASE_URL": "https://inwutiecexuulntddthp.supabase.co",
     "NEXT_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_Oq6JmMldEzoWCI3u7LC_nw_eQKXIrMI",
     "NEXT_PUBLIC_APP_LOCALE": "en",
-    "NEXT_PUBLIC_SITE_URL": "http://localhost:3000"
+    "NEXT_PUBLIC_SITE_URL": "https://wauto.mid-bd2.workers.dev"
   }
 }
