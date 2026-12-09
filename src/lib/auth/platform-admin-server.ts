@@ -14,14 +14,48 @@ export interface PlatformAdminContext extends AccountContext {
   user: User;
 }
 
+const CLOUDFLARE_CONTEXT_SYMBOL = Symbol.for("__cloudflare-context__");
+
+function readServerEnv(name: string): string | undefined {
+  const fromProcess = process.env[name]?.trim();
+  if (fromProcess) return fromProcess;
+
+  const cfContext = (
+    globalThis as Record<
+      symbol,
+      { env?: Record<string, unknown> } | undefined
+    >
+  )[CLOUDFLARE_CONTEXT_SYMBOL];
+  const fromCfEnv = cfContext?.env?.[name];
+  if (typeof fromCfEnv === "string") {
+    const trimmed = fromCfEnv.trim();
+    if (trimmed) return trimmed;
+  }
+
+  return undefined;
+}
+
 /**
  * Service-role Supabase client for server-only platform admin operations.
  */
 export function createPlatformAdminServiceClient() {
-  return createServiceClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  );
+  const supabaseUrl = readServerEnv("NEXT_PUBLIC_SUPABASE_URL");
+  const serviceRoleKey = readServerEnv("SUPABASE_SERVICE_ROLE_KEY");
+
+  if (!supabaseUrl || !serviceRoleKey) {
+    const missing: string[] = [];
+    if (!supabaseUrl) missing.push("NEXT_PUBLIC_SUPABASE_URL");
+    if (!serviceRoleKey) missing.push("SUPABASE_SERVICE_ROLE_KEY");
+    console.error(
+      "[platform-admin-server] Missing runtime environment variable(s):",
+      missing.join(", "),
+    );
+    throw new Error(
+      `Missing required server environment variable(s): ${missing.join(", ")}`,
+    );
+  }
+
+  return createServiceClient(supabaseUrl, serviceRoleKey);
 }
 
 /**

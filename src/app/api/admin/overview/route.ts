@@ -76,6 +76,32 @@ export async function GET() {
         .select("id, is_active"),
     ]);
 
+    const queryErrors = [
+      ["accounts", accountsRes.error],
+      ["contacts", contactsRes.error],
+      ["contact_tags", contactTagsRes.error],
+      ["tags", tagsRes.error],
+      ["pipelines", pipelinesRes.error],
+      ["pipeline_stages", stagesRes.error],
+      ["deals", dealsRes.error],
+      ["conversations", conversationsCountRes.error],
+      ["messages", messagesCountRes.error],
+      ["automations", automationsRes.error],
+    ].filter((entry): entry is [string, NonNullable<typeof accountsRes.error>] =>
+      Boolean(entry[1]),
+    );
+
+    if (queryErrors.length > 0) {
+      console.error(
+        "[api/admin/overview] Supabase query error(s):",
+        queryErrors.map(([table, error]) => ({
+          table,
+          message: error.message,
+          code: error.code,
+        })),
+      );
+    }
+
     const accounts = accountsRes.data ?? [];
     const accountById = new Map(accounts.map((a) => [a.id as string, a]));
     const defaultCurrency =
