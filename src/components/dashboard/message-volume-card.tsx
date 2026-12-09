@@ -1,10 +1,10 @@
 'use client'
 
-import { useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
+import dynamic from 'next/dynamic'
 import { MessageSquare } from 'lucide-react'
 import { useFormatter, useTranslations } from 'next-intl'
 
-import { BarChart } from '@/components/tremor/bar-chart'
 import {
   Card,
   CardAction,
@@ -23,6 +23,11 @@ import {
 import { EmptyState } from './empty-state'
 import { Skeleton } from './skeleton'
 
+const BarChart = dynamic(
+  () => import('@/components/tremor/bar-chart').then((m) => m.BarChart),
+  { ssr: false, loading: () => <Skeleton className="min-h-[240px] w-full flex-1" /> },
+)
+
 type View = 'time' | 'hours'
 
 export function MessageVolumeCard({ data }: { data: DashboardOverview | null }) {
@@ -30,42 +35,69 @@ export function MessageVolumeCard({ data }: { data: DashboardOverview | null }) 
   const format = useFormatter()
   const [view, setView] = useState<View>('time')
 
-  const hourLabel = (hour: number) =>
-    format.dateTime(new Date(2000, 0, 1, hour), { hour: 'numeric' })
+  const hourLabel = useCallback(
+    (hour: number) => format.dateTime(new Date(2000, 0, 1, hour), { hour: 'numeric' }),
+    [format],
+  )
 
   const incomingLabel = t('incoming')
   const outgoingLabel = t('outgoing')
   const averageLabel = t('averageIncoming')
 
-  const series = data?.volume.series ?? []
+  const series = data?.volume.series
+  const hourly = data?.volume.hourly
   const byHour = data?.unit === 'hour'
-  const totalIn = series.reduce((sum, p) => sum + p.incoming, 0)
-  const totalOut = series.reduce((sum, p) => sum + p.outgoing, 0)
-  const busiest = busiestBucket(series)
-  const peakHours = busiestHours(data?.volume.hourly ?? [])
   const days = data?.days ?? 1
 
-  const timeData = series.map((p) => {
-    const d = bucketDate(p.t)
+  const { totalIn, totalOut, busiest, peakHours, timeData, hoursData, busiestLabel } = useMemo(() => {
+    const safeSeries = series ?? []
+    const safeHourly = hourly ?? []
+    const inSum = safeSeries.reduce((sum, p) => sum + p.incoming, 0)
+    const outSum = safeSeries.reduce((sum, p) => sum + p.outgoing, 0)
+    const busiestEntry = busiestBucket(safeSeries)
+    const peaks = busiestHours(safeHourly)
+
+    const nextTimeData = safeSeries.map((p) => {
+      const d = bucketDate(p.t)
+      return {
+        label: byHour
+          ? hourLabel(d.getHours())
+          : format.dateTime(d, days <= 7 ? { weekday: 'short' } : { day: 'numeric', month: 'short' }),
+        [incomingLabel]: p.incoming,
+        [outgoingLabel]: p.outgoing,
+      }
+    })
+
+    const nextHoursData = safeHourly.map((count, hour) => ({
+      label: hourLabel(hour),
+      [averageLabel]: Math.round((count / days) * 10) / 10,
+    }))
+
+    const nextBusiestLabel = busiestEntry
+      ? byHour
+        ? hourLabel(bucketDate(busiestEntry.t).getHours())
+        : format.dateTime(bucketDate(busiestEntry.t), { weekday: 'short', day: 'numeric', month: 'short' })
+      : t('none')
+
     return {
-      label: byHour
-        ? hourLabel(d.getHours())
-        : format.dateTime(d, days <= 7 ? { weekday: 'short' } : { day: 'numeric', month: 'short' }),
-      [incomingLabel]: p.incoming,
-      [outgoingLabel]: p.outgoing,
+      totalIn: inSum,
+      totalOut: outSum,
+      busiest: busiestEntry,
+      peakHours: peaks,
+      timeData: nextTimeData,
+      hoursData: nextHoursData,
+      busiestLabel: nextBusiestLabel,
     }
-  })
+  }, [series, hourly, byHour, days, hourLabel, format, incomingLabel, outgoingLabel, averageLabel, t])
 
-  const hoursData = (data?.volume.hourly ?? []).map((count, hour) => ({
-    label: hourLabel(hour),
-    [averageLabel]: Math.round((count / days) * 10) / 10,
-  }))
-
-  const busiestLabel = busiest
-    ? byHour
-      ? hourLabel(bucketDate(busiest.t).getHours())
-      : format.dateTime(bucketDate(busiest.t), { weekday: 'short', day: 'numeric', month: 'short' })
-    : t('none')
+  const timeCategories = useMemo(() => [incomingLabel, outgoingLabel], [incomingLabel, outgoingLabel])
+  const hoursCategories = useMemo(() => [averageLabel], [averageLabel])
+  const formatInteger = useCallback((v: number) => format.number(v), [format])
+  const formatDecimal = useCallback(
+    (v: number) => format.number(v, { maximumFractionDigits: 1 }),
+    [format],
+  )
+  void busiest
 
   return (
     <Card className="h-full">
@@ -99,7 +131,7 @@ export function MessageVolumeCard({ data }: { data: DashboardOverview | null }) 
                   <Stat label={outgoingLabel} value={format.number(totalOut)} />
                   <Stat
                     label={byHour ? t('perHour') : t('perDay')}
-                    value={format.number(totalIn / Math.max(1, series.length), { maximumFractionDigits: 0 })}
+                    value={format.number(totalIn / Math.max(1, series?.length ?? 0), { maximumFractionDigits: 0 })}
                   />
                   <Stat label={byHour ? t('busiestHour') : t('busiestDay')} value={busiestLabel} />
                 </>
@@ -121,23 +153,23 @@ export function MessageVolumeCard({ data }: { data: DashboardOverview | null }) 
                 className="min-h-[240px] flex-1"
                 data={timeData}
                 index="label"
-                categories={[incomingLabel, outgoingLabel]}
+                categories={timeCategories}
                 colors={['teal', 'violet']}
                 type="stacked"
                 yAxisWidth={36}
                 legendPosition="right"
-                valueFormatter={(v) => format.number(v)}
+                valueFormatter={formatInteger}
               />
             ) : (
               <BarChart
                 className="min-h-[240px] flex-1"
                 data={hoursData}
                 index="label"
-                categories={[averageLabel]}
+                categories={hoursCategories}
                 colors={['teal']}
                 yAxisWidth={36}
                 showLegend={false}
-                valueFormatter={(v) => format.number(v, { maximumFractionDigits: 1 })}
+                valueFormatter={formatDecimal}
               />
             )}
           </>

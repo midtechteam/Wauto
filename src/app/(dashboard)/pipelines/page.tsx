@@ -1,12 +1,20 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
+import dynamic from "next/dynamic";
 import { createClient } from "@/lib/supabase/client";
 import type { Pipeline, PipelineStage, Deal } from "@/types";
 import { PipelineBoard } from "@/components/pipelines/pipeline-board";
-import { PipelineSettings } from "@/components/pipelines/pipeline-settings";
-import { DealForm } from "@/components/pipelines/deal-form";
 import { PipelineAnalytics } from "@/components/pipelines/pipeline-analytics";
+
+const PipelineSettings = dynamic(
+  () => import("@/components/pipelines/pipeline-settings").then((m) => m.PipelineSettings),
+  { ssr: false },
+);
+const DealForm = dynamic(
+  () => import("@/components/pipelines/deal-form").then((m) => m.DealForm),
+  { ssr: false },
+);
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -66,10 +74,12 @@ export default function PipelinesPage() {
   const [newPipelineName, setNewPipelineName] = useState("");
   const [creating, setCreating] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsMounted, setSettingsMounted] = useState(false);
 
   // Deal form state is lifted here so both the top-bar "Add Deal" and
   // the per-column "+" trigger the same Sheet.
   const [dealFormOpen, setDealFormOpen] = useState(false);
+  const [dealFormMounted, setDealFormMounted] = useState(false);
   const [editingDeal, setEditingDeal] = useState<Deal | null>(null);
   const [defaultStageId, setDefaultStageId] = useState<string>("");
 
@@ -239,6 +249,7 @@ export default function PipelinesPage() {
     (stageId?: string) => {
       setEditingDeal(null);
       setDefaultStageId(stageId ?? stages[0]?.id ?? "");
+      setDealFormMounted(true);
       setDealFormOpen(true);
     },
     [stages],
@@ -247,6 +258,7 @@ export default function PipelinesPage() {
   const handleEditDeal = useCallback((deal: Deal) => {
     setEditingDeal(deal);
     setDefaultStageId(deal.stage_id);
+    setDealFormMounted(true);
     setDealFormOpen(true);
   }, []);
 
@@ -358,7 +370,10 @@ export default function PipelinesPage() {
               <DropdownMenuSeparator className="bg-border" />
               {selectedPipeline && (
                 <DropdownMenuItem
-                  onClick={() => setSettingsOpen(true)}
+                  onClick={() => {
+                    setSettingsMounted(true);
+                    setSettingsOpen(true);
+                  }}
                   className="text-popover-foreground"
                 >
                   <Settings className="mr-2 h-3.5 w-3.5" />
@@ -467,7 +482,7 @@ export default function PipelinesPage() {
       </Dialog>
 
       {/* Pipeline Settings */}
-      {selectedPipeline && (
+      {selectedPipeline && settingsMounted && (
         <PipelineSettings
           open={settingsOpen}
           onOpenChange={setSettingsOpen}
@@ -483,15 +498,17 @@ export default function PipelinesPage() {
       )}
 
       {/* Deal Form (Sheet) */}
-      <DealForm
-        open={dealFormOpen}
-        onOpenChange={setDealFormOpen}
-        deal={editingDeal}
-        pipelineId={selectedPipelineId}
-        stages={stages}
-        defaultStageId={defaultStageId}
-        onSaved={refreshDeals}
-      />
+      {dealFormMounted && (
+        <DealForm
+          open={dealFormOpen}
+          onOpenChange={setDealFormOpen}
+          deal={editingDeal}
+          pipelineId={selectedPipelineId}
+          stages={stages}
+          defaultStageId={defaultStageId}
+          onSaved={refreshDeals}
+        />
+      )}
     </div>
   );
 }

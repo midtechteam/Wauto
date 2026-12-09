@@ -186,15 +186,42 @@ export function AdminSidebar({ open = false, onClose }: AdminSidebarProps) {
 
           <div className="my-4 border-t border-sidebar-border/80" />
 
-          <Link
-            href="/inbox"
-            className="group flex items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-medium text-muted-foreground transition-all hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground"
-          >
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground transition-colors group-hover:bg-primary/15 group-hover:text-primary">
-              <ArrowLeft className="h-4 w-4" />
-            </span>
-            <span className="flex-1 truncate">Open CRM Workspace</span>
-          </Link>
+          <ul className="flex flex-col gap-1.5">
+            <li>
+              <Link
+                href="/admin/settings"
+                className={cn(
+                  "group flex items-center gap-3 rounded-xl px-2.5 py-2 text-sm transition-all duration-150",
+                  pathname.startsWith("/admin/settings")
+                    ? "bg-primary-soft font-semibold text-foreground ring-1 ring-primary/25 shadow-2xs"
+                    : "font-medium text-muted-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground",
+                )}
+              >
+                <span
+                  className={cn(
+                    "flex size-7 shrink-0 items-center justify-center rounded-lg transition-all duration-150",
+                    pathname.startsWith("/admin/settings")
+                      ? "bg-gradient-to-b from-primary to-primary-hover text-primary-foreground shadow-xs shadow-primary/35"
+                      : "bg-muted/70 text-muted-foreground group-hover:bg-primary/15 group-hover:text-primary",
+                  )}
+                >
+                  <Settings className="h-4 w-4" />
+                </span>
+                <span className="flex-1 truncate">Settings</span>
+              </Link>
+            </li>
+            <li>
+              <Link
+                href="/inbox"
+                className="group flex items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-medium text-muted-foreground transition-all hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground"
+              >
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground transition-colors group-hover:bg-primary/15 group-hover:text-primary">
+                  <ArrowLeft className="h-4 w-4" />
+                </span>
+                <span className="flex-1 truncate">Open CRM Workspace</span>
+              </Link>
+            </li>
+          </ul>
         </nav>
 
         {/* Admin profile footer */}
@@ -232,7 +259,7 @@ export function AdminSidebar({ open = false, onClose }: AdminSidebarProps) {
               <DropdownMenuItem
                 render={
                   <Link
-                    href="/settings?tab=profile"
+                    href="/admin/settings?tab=profile"
                     onClick={onClose}
                     className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
                   />
@@ -244,7 +271,7 @@ export function AdminSidebar({ open = false, onClose }: AdminSidebarProps) {
               <DropdownMenuItem
                 render={
                   <Link
-                    href="/settings"
+                    href="/admin/settings"
                     onClick={onClose}
                     className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
                   />

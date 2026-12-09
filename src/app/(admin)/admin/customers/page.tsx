@@ -30,6 +30,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  fetchAdminOverview,
+  getCachedAdminOverview,
+} from "@/lib/admin/overview-client";
 
 interface AdminCustomerRow {
   name: string | null;
@@ -42,17 +46,19 @@ interface AdminCustomerRow {
 }
 
 export default function AdminCustomersPage() {
-  const [customers, setCustomers] = useState<AdminCustomerRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [customers, setCustomers] = useState<AdminCustomerRow[]>(
+    () =>
+      getCachedAdminOverview<{ customers: AdminCustomerRow[] }>()?.customers ??
+      [],
+  );
+  const [loading, setLoading] = useState(() => !getCachedAdminOverview());
   const [search, setSearch] = useState("");
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/admin/overview", { cache: "no-store" })
-      .then(async (res) => {
-        if (!res.ok) throw new Error("Failed to load customers");
-        return (await res.json()) as { customers: AdminCustomerRow[] };
-      })
+    fetchAdminOverview<{ customers: AdminCustomerRow[] }>(
+      "Failed to load customers",
+    )
       .then((body) => {
         if (!cancelled) setCustomers(body.customers ?? []);
       })

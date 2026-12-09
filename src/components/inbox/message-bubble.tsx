@@ -1,5 +1,6 @@
 "use client";
 
+import { memo, useMemo } from "react";
 import { cn } from "@/lib/utils";
 import type {
   Message,
@@ -372,7 +373,7 @@ function MessageContent({
   }
 }
 
-export function MessageBubble({
+export const MessageBubble = memo(function MessageBubble({
   message,
   template = null,
   reply,
@@ -383,7 +384,10 @@ export function MessageBubble({
   const t = useTranslations("Inbox.bubble");
 
   const isAgent = message.sender_type === "agent" || message.sender_type === "bot";
-  const time = format(new Date(message.created_at), "HH:mm");
+  const time = useMemo(
+    () => format(new Date(message.created_at), "HH:mm"),
+    [message.created_at],
+  );
   const failure = isAgent ? failureReason(message) : null;
 
   // Row alignment + width cap are owned by <MessageActions> so its hover
@@ -467,4 +471,4 @@ export function MessageBubble({
       )}
     </div>
   );
-}
+});

@@ -119,7 +119,7 @@ export async function GET() {
     const allStages = (stagesRes.data ?? []) as StageLite[];
     const stageById = new Map(allStages.map((s) => [s.id, s]));
 
-    // Group stages per pipeline for exact weighted value calculation.
+    // Group stages per pipeline once and precompute probability & stage stats in O(stages + deals).
     const stagesByPipeline = new Map<string, StageLite[]>();
     for (const st of allStages) {
       const list = stagesByPipeline.get(st.pipeline_id) ?? [];
@@ -127,36 +127,68 @@ export async function GET() {
       stagesByPipeline.set(st.pipeline_id, list);
     }
 
-    const deals = dealsRes.data ?? [];
-    const activeDeals = deals.filter((d) => d.status !== "lost");
-    const openDeals = activeDeals.filter((d) => d.status !== "won");
-    const wonDeals = deals.filter((d) => d.status === "won");
-    const lostDeals = deals.filter((d) => d.status === "lost");
+    const stageProbabilityById = new Map<string, number>();
+    for (const pipelineStages of stagesByPipeline.values()) {
+      pipelineStages.sort((a, b) => a.position - b.position);
+      for (const stage of pipelineStages) {
+        stageProbabilityById.set(
+          stage.id,
+          computeStageProbability(stage, pipelineStages),
+        );
+      }
+    }
 
-    const totalPipelineValue = activeDeals.reduce(
-      (sum, d) => sum + Number(d.value || 0),
-      0,
-    );
-    const wonRevenueValue = wonDeals.reduce(
-      (sum, d) => sum + Number(d.value || 0),
-      0,
-    );
-    const openDealsValue = openDeals.reduce(
-      (sum, d) => sum + Number(d.value || 0),
-      0,
-    );
+    const deals = dealsRes.data ?? [];
+    const activeDeals: typeof deals = [];
+    const openDeals: typeof deals = [];
+    const wonDeals: typeof deals = [];
+    const lostDeals: typeof deals = [];
+
+    let totalPipelineValue = 0;
+    let wonRevenueValue = 0;
+    let openDealsValue = 0;
+    let weightedValue = 0;
+
+    const stageStatsById = new Map<
+      string,
+      { dealCount: number; totalValue: number }
+    >();
+
+    for (const d of deals) {
+      const val = Number(d.value || 0);
+      if (d.status === "lost") {
+        lostDeals.push(d);
+        continue;
+      }
+
+      activeDeals.push(d);
+      totalPipelineValue += val;
+
+      const stageId = d.stage_id as string | null;
+      if (stageId) {
+        const stat = stageStatsById.get(stageId);
+        if (stat) {
+          stat.dealCount += 1;
+          stat.totalValue += val;
+        } else {
+          stageStatsById.set(stageId, { dealCount: 1, totalValue: val });
+        }
+      }
+
+      if (d.status === "won") {
+        wonDeals.push(d);
+        wonRevenueValue += val;
+      } else {
+        openDeals.push(d);
+        openDealsValue += val;
+        if (stageId) {
+          weightedValue += val * (stageProbabilityById.get(stageId) ?? 0);
+        }
+      }
+    }
+
     const avgDealSize =
       activeDeals.length > 0 ? totalPipelineValue / activeDeals.length : 0;
-
-    const weightedValue = openDeals.reduce((sum, d) => {
-      const stage = stageById.get(d.stage_id as string);
-      if (!stage) return sum;
-      const pipelineStages = (stagesByPipeline.get(stage.pipeline_id) ?? []).sort(
-        (a, b) => a.position - b.position,
-      );
-      const prob = computeStageProbability(stage, pipelineStages);
-      return sum + Number(d.value || 0) * prob;
-    }, 0);
 
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -169,12 +201,12 @@ export async function GET() {
     const lostThisMonth = lostDeals.filter(inThisMonth).length;
 
     const stageBreakdown = allStages.map((s) => {
-      const stageDeals = activeDeals.filter((d) => d.stage_id === s.id);
+      const stats = stageStatsById.get(s.id);
       return {
         stageName: s.name,
         pipelineName: pipelinesById.get(s.pipeline_id) ?? "Pipeline",
-        dealCount: stageDeals.length,
-        totalValue: stageDeals.reduce((sum, d) => sum + Number(d.value || 0), 0),
+        dealCount: stats?.dealCount ?? 0,
+        totalValue: stats?.totalValue ?? 0,
       };
     });
 

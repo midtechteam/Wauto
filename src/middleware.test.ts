@@ -188,6 +188,7 @@ describe("middleware — admin access control", () => {
       "/admin/finance",
       "/admin/current-dashboard",
       "/admin/whatsapp-automation",
+      "/admin/settings",
     ]) {
       const res = await middleware(new NextRequest(`https://app.test${route}`));
       expect(res.headers.get("location")).toBeNull();

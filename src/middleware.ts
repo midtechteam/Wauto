@@ -2,7 +2,20 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { isPlatformAdminUser } from '@/lib/auth/platform-admin'
 
+const STATELESS_PUBLIC_OR_TOKEN_PREFIXES = [
+  '/api/v1/',
+  '/api/whatsapp/webhook',
+  '/api/automations/cron',
+  '/api/flows/cron',
+  '/auth/callback',
+] as const
+
 export async function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl
+  if (STATELESS_PUBLIC_OR_TOKEN_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
+    return NextResponse.next({ request })
+  }
+
   let supabaseResponse = NextResponse.next({ request })
 
   const supabase = createServerClient(

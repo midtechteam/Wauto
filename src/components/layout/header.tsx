@@ -38,6 +38,7 @@ const ADMIN_ROUTE_LABELS: Record<string, string> = {
   "/admin/finance": "Finance",
   "/admin/current-dashboard": "Current Dashboard Details",
   "/admin/whatsapp-automation": "WhatsApp Automation",
+  "/admin/settings": "Settings",
   "/admin": "Overview",
 };
 
@@ -158,7 +159,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
             <DropdownMenuItem
               render={
                 <Link
-                  href="/settings?tab=profile"
+                  href={isOnAdmin ? "/admin/settings?tab=profile" : "/settings?tab=profile"}
                   className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
                 />
               }
@@ -169,7 +170,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
             <DropdownMenuItem
               render={
                 <Link
-                  href="/settings?tab=whatsapp"
+                  href={isOnAdmin ? "/admin/settings?tab=whatsapp" : "/settings?tab=whatsapp"}
                   className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
                 />
               }

@@ -360,7 +360,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!mounted) return;
       const currentUser = session?.user ?? null;
-      setUser(currentUser);
+      setUser((prev) => {
+        if (
+          prev?.id === currentUser?.id &&
+          prev?.updated_at === currentUser?.updated_at &&
+          prev?.email === currentUser?.email &&
+          prev?.app_metadata?.role === currentUser?.app_metadata?.role
+        ) {
+          return prev;
+        }
+        return currentUser;
+      });
 
       if (currentUser) {
         if (currentUser.id !== lastFetchedUserIdRef.current) {
@@ -430,22 +440,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           ? "ready"
           : "unlinked";
 
+  const defaultCurrency = account?.default_currency ?? DEFAULT_CURRENCY;
+
+  const contextValue = useMemo<AuthContextValue>(
+    () => ({
+      user,
+      profile,
+      loading,
+      profileLoading,
+      signOut,
+      refreshProfile,
+      account,
+      defaultCurrency,
+      accountStatus,
+      accountStatusDetail: statusDetail,
+      ...derived,
+    }),
+    [
+      user,
+      profile,
+      loading,
+      profileLoading,
+      signOut,
+      refreshProfile,
+      account,
+      defaultCurrency,
+      accountStatus,
+      statusDetail,
+      derived,
+    ],
+  );
+
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        profile,
-        loading,
-        profileLoading,
-        signOut,
-        refreshProfile,
-        account,
-        defaultCurrency: account?.default_currency ?? DEFAULT_CURRENCY,
-        accountStatus,
-        accountStatusDetail: statusDetail,
-        ...derived,
-      }}
-    >
+    <AuthContext.Provider value={contextValue}>
       {children}
     </AuthContext.Provider>
   );

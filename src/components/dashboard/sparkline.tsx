@@ -1,10 +1,11 @@
 'use client'
 
+import { memo, useMemo } from 'react'
 import { Area, AreaChart, ResponsiveContainer, YAxis } from 'recharts'
 
-export function Sparkline({ values }: { values: (number | null)[] }) {
-  const data = values.map((v, i) => ({ i, v }))
-  const hasData = values.some((v) => v != null && v > 0)
+export const Sparkline = memo(function Sparkline({ values }: { values: (number | null)[] }) {
+  const data = useMemo(() => values.map((v, i) => ({ i, v })), [values])
+  const hasData = useMemo(() => values.some((v) => v != null && v > 0), [values])
   return (
     <div className="h-9 w-full" aria-hidden>
       {hasData ? (
@@ -29,4 +30,4 @@ export function Sparkline({ values }: { values: (number | null)[] }) {
       )}
     </div>
   )
-}
+})

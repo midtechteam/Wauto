@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { memo, useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
   CONVERSATION_SELECT,
@@ -70,11 +70,17 @@ export function ConversationList({
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<InboxFilter>(initialFilter);
   const [now, setNow] = useState(() => Date.now());
+  const dateLocale = getDateLocale(useLocale());
 
+  // Only tick the 60s expiry clock when the expiring filter is active and tab is visible.
   useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 60_000);
+    if (filter !== "expiring") return;
+    const tick = () => {
+      if (document.visibilityState === "visible") setNow(Date.now());
+    };
+    const id = window.setInterval(tick, 60_000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [filter]);
   const [loading, setLoading] = useState(true);
   // Contact-based filters (issue #272). Tags use OR logic (a conversation
   // matches if its contact carries any selected tag), consistent with
@@ -221,7 +227,10 @@ export function ConversationList({
     [onSelect]
   );
 
-  const activeFilter = FILTER_OPTIONS.find((o) => o.value === filter);
+  const activeFilter = useMemo(
+    () => FILTER_OPTIONS.find((o) => o.value === filter),
+    [FILTER_OPTIONS, filter],
+  );
 
   return (
     // w-full on mobile so the list occupies the whole viewport when it's
@@ -417,6 +426,7 @@ export function ConversationList({
                 conversation={conv}
                 isActive={conv.id === activeConversationId}
                 onSelect={handleSelect}
+                dateLocale={dateLocale}
                 t={t}
               />
             ))}
@@ -431,16 +441,17 @@ interface ConversationItemProps {
   conversation: Conversation;
   isActive: boolean;
   onSelect: (conversation: Conversation) => void;
+  dateLocale: ReturnType<typeof getDateLocale>;
   t: ReturnType<typeof useTranslations>;
 }
 
-function ConversationItem({
+const ConversationItem = memo(function ConversationItem({
   conversation,
   isActive,
   onSelect,
+  dateLocale,
   t,
 }: ConversationItemProps) {
-  const dateLocale = getDateLocale(useLocale());
   const contact = conversation.contact;
   const displayName = contact?.name || contact?.phone || t("unknown");
   const initials = displayName.charAt(0).toUpperCase();
@@ -449,12 +460,16 @@ function ConversationItem({
     onSelect(conversation);
   }, [onSelect, conversation]);
 
-  const timeAgo = conversation.last_message_at
-    ? formatDistanceToNow(new Date(conversation.last_message_at), {
-        locale: dateLocale,
-        addSuffix: false,
-      })
-    : "";
+  const timeAgo = useMemo(
+    () =>
+      conversation.last_message_at
+        ? formatDistanceToNow(new Date(conversation.last_message_at), {
+            locale: dateLocale,
+            addSuffix: false,
+          })
+        : "",
+    [conversation.last_message_at, dateLocale],
+  );
 
   return (
     <button
@@ -467,9 +482,12 @@ function ConversationItem({
       {/* Avatar */}
       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-medium text-foreground">
         {contact?.avatar_url ? (
+          // eslint-disable-next-line @next/next/no-img-element -- external/user-supplied avatar URLs
           <img
             src={contact.avatar_url}
             alt={displayName}
+            loading="lazy"
+            decoding="async"
             className="h-10 w-10 rounded-full object-cover"
           />
         ) : (
@@ -507,4 +525,4 @@ function ConversationItem({
       </div>
     </button>
   );
-}
+});

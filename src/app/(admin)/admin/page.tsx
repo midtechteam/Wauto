@@ -26,6 +26,10 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { formatCurrency } from "@/lib/currency";
+import {
+  fetchAdminOverview,
+  getCachedAdminOverview,
+} from "@/lib/admin/overview-client";
 
 interface AdminOverviewResponse {
   currency: string;
@@ -52,16 +56,14 @@ interface AdminOverviewResponse {
 }
 
 export default function AdminDashboardOverviewPage() {
-  const [data, setData] = useState<AdminOverviewResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<AdminOverviewResponse | null>(() =>
+    getCachedAdminOverview<AdminOverviewResponse>(),
+  );
+  const [loading, setLoading] = useState(() => !getCachedAdminOverview());
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/admin/overview", { cache: "no-store" })
-      .then(async (res) => {
-        if (!res.ok) throw new Error("Failed to load admin overview");
-        return (await res.json()) as AdminOverviewResponse;
-      })
+    fetchAdminOverview<AdminOverviewResponse>("Failed to load admin overview")
       .then((body) => {
         if (!cancelled) setData(body);
       })

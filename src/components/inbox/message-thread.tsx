@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from "react";
+import { memo, useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from "react";
+import dynamic from "next/dynamic";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { usePresence } from "@/hooks/use-presence";
@@ -41,7 +42,6 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { MessageBubble } from "./message-bubble";
 import { MessageActions } from "./message-actions";
-import { MediaLightbox } from "./media-lightbox";
 import { collectMediaGallery } from "@/lib/media/gallery";
 import {
   MessageComposer,
@@ -49,8 +49,16 @@ import {
   type SendMediaPayload,
 } from "./message-composer";
 import { deleteAccountMedia } from "@/lib/storage/upload-media";
-import { TemplatePicker } from "./template-picker";
 import { AiThreadBanner } from "./ai-thread-banner";
+
+const MediaLightbox = dynamic(
+  () => import("./media-lightbox").then((m) => m.MediaLightbox),
+  { ssr: false },
+);
+const TemplatePicker = dynamic(
+  () => import("./template-picker").then((m) => m.TemplatePicker),
+  { ssr: false },
+);
 import { buildReplyPreview } from "./reply-quote";
 import {
   renderTemplateBody,
@@ -203,6 +211,7 @@ export function MessageThread({
   } | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  const [templateModalMounted, setTemplateModalMounted] = useState(false);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [profilesVersion, setProfilesVersion] = useState(0);
   const [reactions, setReactions] = useState<MessageReaction[]>([]);
@@ -295,10 +304,14 @@ export function MessageThread({
   const sessionInfo = useMemo(() => {
     if (!messages.length) return { expired: false, remaining: "" };
 
-    // Find last customer message
-    const lastCustomerMsg = [...messages]
-      .reverse()
-      .find((m) => m.sender_type === "customer");
+    // Find last customer message without copying/reversing the array
+    let lastCustomerMsg: Message | undefined;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].sender_type === "customer") {
+        lastCustomerMsg = messages[i];
+        break;
+      }
+    }
 
     if (!lastCustomerMsg) return { expired: true, remaining: tTimer("noCustomerMessages") };
 
@@ -766,6 +779,7 @@ export function MessageThread({
   );
 
   const handleOpenTemplates = useCallback(() => {
+    setTemplateModalMounted(true);
     setTemplateModalOpen(true);
   }, []);
 
@@ -971,6 +985,9 @@ export function MessageThread({
     [conversation, onAssignChange, t],
   );
 
+  const messageGroups = useMemo(() => groupMessagesByDate(messages), [messages]);
+  const handleClearReply = useCallback(() => setReplyTo(null), []);
+
   // Empty state — same WhatsApp-style doodle background as the active
   // thread below, so swapping between empty/selected doesn't change the
   // pattern under the user's eye.
@@ -991,7 +1008,6 @@ export function MessageThread({
   }
 
   const displayName = contact.name || contactHandle(contact);
-  const messageGroups = groupMessagesByDate(messages);
   const currentStatus = STATUS_OPTIONS.find(
     (s) => s.value === conversation.status
   );
@@ -1231,46 +1247,26 @@ export function MessageThread({
                 <div className="space-y-2">
                   {group.messages.map((msg) => {
                     const parent = msg.reply_to_message_id
-                      ? messagesById.get(msg.reply_to_message_id)
+                      ? messagesById.get(msg.reply_to_message_id) ?? null
                       : null;
-                    const reply = parent
-                      ? {
-                          authorLabel:
-                            parent.sender_type === "agent" || parent.sender_type === "bot"
-                              ? t("me") 
-                              : contact?.name || contact?.phone || t("unknown"),
-                          preview: buildReplyPreview(parent, tQuote),
-                        }
-                      : null;
-                    const msgReactions = reactionsByMessageId.get(msg.id);
-                    // Toggle is computed at the call site — no extra hook.
-                    const handlePillToggle = (emoji: string) => {
-                      const current = businessReactionOn(msgReactions, msg.id);
-                      const next = current?.emoji === emoji ? "" : emoji;
-                      void postReaction(msg.id, next);
-                    };
+                    const template =
+                      msg.content_type === "template"
+                        ? matchMessageTemplate(msg, sentTemplates)
+                        : null;
                     return (
-                      <MessageActions
+                      <ThreadMessageRow
                         key={msg.id}
-                        message={msg}
-                        onReply={() => handleStartReply(msg)}
-                        onReact={(emoji) => {
-                          if (emoji) void postReaction(msg.id, emoji);
-                        }}
-                      >
-                        <MessageBubble
-                          message={msg}
-                          template={
-                            msg.content_type === "template"
-                              ? matchMessageTemplate(msg, sentTemplates)
-                              : null
-                          }
-                          reply={reply}
-                          reactions={msgReactions}
-                          onToggleReaction={handlePillToggle}
-                          onOpenMedia={handleMediaChange}
-                        />
-                      </MessageActions>
+                        msg={msg}
+                        parent={parent}
+                        contactLabel={contact?.name || contact?.phone || t("unknown")}
+                        meLabel={t("me")}
+                        tQuote={tQuote}
+                        template={template}
+                        reactions={reactionsByMessageId.get(msg.id)}
+                        onStartReply={handleStartReply}
+                        onPostReaction={postReaction}
+                        onOpenMedia={handleMediaChange}
+                      />
                     );
                   })}
                 </div>
@@ -1305,23 +1301,96 @@ export function MessageThread({
         onSendInteractive={handleSendInteractive}
         onOpenTemplates={handleOpenTemplates}
         replyTo={replyTo}
-        onClearReply={() => setReplyTo(null)}
+        onClearReply={handleClearReply}
       />
 
-      <TemplatePicker
-        open={templateModalOpen}
-        onOpenChange={setTemplateModalOpen}
-        onSelect={handleSendTemplate}
-      />
+      {templateModalMounted && (
+        <TemplatePicker
+          open={templateModalOpen}
+          onOpenChange={setTemplateModalOpen}
+          onSelect={handleSendTemplate}
+        />
+      )}
 
       {/* Full-size viewer for the thread's images/videos. Renders nothing
           until a bubble opens it. */}
-      <MediaLightbox
-        items={mediaGallery}
-        activeId={mediaMessageId}
-        onActiveIdChange={handleMediaChange}
-        contactLabel={contactDisplayName}
-      />
+      {mediaMessageId && (
+        <MediaLightbox
+          items={mediaGallery}
+          activeId={mediaMessageId}
+          onActiveIdChange={handleMediaChange}
+          contactLabel={contactDisplayName}
+        />
+      )}
     </div>
   );
 }
+
+interface ThreadMessageRowProps {
+  msg: Message;
+  parent: Message | null;
+  contactLabel: string;
+  meLabel: string;
+  tQuote: ReturnType<typeof useTranslations>;
+  template: MessageTemplate | null;
+  reactions: MessageReaction[] | undefined;
+  onStartReply: (msg: Message) => void;
+  onPostReaction: (messageId: string, emoji: string) => Promise<void>;
+  onOpenMedia: (messageId: string | null) => void;
+}
+
+const ThreadMessageRow = memo(function ThreadMessageRow({
+  msg,
+  parent,
+  contactLabel,
+  meLabel,
+  tQuote,
+  template,
+  reactions,
+  onStartReply,
+  onPostReaction,
+  onOpenMedia,
+}: ThreadMessageRowProps) {
+  const reply = useMemo(() => {
+    if (!parent) return null;
+    const isParentAgent =
+      parent.sender_type === "agent" || parent.sender_type === "bot";
+    return {
+      authorLabel: isParentAgent ? meLabel : contactLabel,
+      preview: buildReplyPreview(parent, tQuote),
+    };
+  }, [parent, meLabel, contactLabel, tQuote]);
+
+  const handleReply = useCallback(() => {
+    onStartReply(msg);
+  }, [onStartReply, msg]);
+
+  const handleReact = useCallback(
+    (emoji: string) => {
+      if (emoji) void onPostReaction(msg.id, emoji);
+    },
+    [onPostReaction, msg.id],
+  );
+
+  const handlePillToggle = useCallback(
+    (emoji: string) => {
+      const current = businessReactionOn(reactions, msg.id);
+      const next = current?.emoji === emoji ? "" : emoji;
+      void onPostReaction(msg.id, next);
+    },
+    [reactions, msg.id, onPostReaction],
+  );
+
+  return (
+    <MessageActions message={msg} onReply={handleReply} onReact={handleReact}>
+      <MessageBubble
+        message={msg}
+        template={template}
+        reply={reply}
+        reactions={reactions}
+        onToggleReaction={handlePillToggle}
+        onOpenMedia={onOpenMedia}
+      />
+    </MessageActions>
+  );
+});

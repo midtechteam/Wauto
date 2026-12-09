@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import { createClient } from '@/lib/supabase/client';
 import { toast } from 'sonner';
 import type { Contact, Tag, ContactTag } from '@/types';
@@ -50,11 +51,24 @@ import {
   Filter,
   X,
 } from 'lucide-react';
-import { ContactForm } from '@/components/contacts/contact-form';
-import { ContactDetailView } from '@/components/contacts/contact-detail-view';
-import { ImportModal } from '@/components/contacts/import-modal';
-import { CustomFieldsManager } from '@/components/contacts/custom-fields-manager';
 import { useCan } from '@/hooks/use-can';
+
+const ContactForm = dynamic(
+  () => import('@/components/contacts/contact-form').then((m) => m.ContactForm),
+  { ssr: false },
+);
+const ContactDetailView = dynamic(
+  () => import('@/components/contacts/contact-detail-view').then((m) => m.ContactDetailView),
+  { ssr: false },
+);
+const ImportModal = dynamic(
+  () => import('@/components/contacts/import-modal').then((m) => m.ImportModal),
+  { ssr: false },
+);
+const CustomFieldsManager = dynamic(
+  () => import('@/components/contacts/custom-fields-manager').then((m) => m.CustomFieldsManager),
+  { ssr: false },
+);
 import { GatedButton } from '@/components/ui/gated-button';
 import { useLocale, useTranslations } from 'next-intl';
 import {
@@ -77,22 +91,33 @@ export default function ContactsPage() {
   const canEdit = useCan('send-messages');
   const canEditSettings = useCan('edit-settings');
 
-  const [contacts, setContacts] = useState<ContactWithTags[]>([]);
+  const [rawContacts, setRawContacts] = useState<Contact[]>([]);
+  const [tagIdsByContact, setTagIdsByContact] = useState<Record<string, string[]>>({});
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(0);
   const [totalCount, setTotalCount] = useState(0);
   // Tag filter — contacts shown must have ANY of these tags (OR).
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
 
-  // Modals
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search), 250);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  // Modals (mounted lazily on first open so chunks stay out of initial load)
   const [formOpen, setFormOpen] = useState(false);
+  const [formMounted, setFormMounted] = useState(false);
   const [editContact, setEditContact] = useState<Contact | null>(null);
   const [editContactTags, setEditContactTags] = useState<ContactTag[]>([]);
   const [detailOpen, setDetailOpen] = useState(false);
+  const [detailMounted, setDetailMounted] = useState(false);
   const [detailContactId, setDetailContactId] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [importMounted, setImportMounted] = useState(false);
   const [customFieldsOpen, setCustomFieldsOpen] = useState(false);
+  const [customFieldsMounted, setCustomFieldsMounted] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Contact | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -135,7 +160,7 @@ export default function ContactsPage() {
 
     const from = page * PAGE_SIZE;
     const to = from + PAGE_SIZE - 1;
-    const term = search.trim();
+    const term = debouncedSearch.trim();
 
     let contactRows: Contact[];
     let count: number;
@@ -199,7 +224,8 @@ export default function ContactsPage() {
     }
 
     if (contactRows.length === 0) {
-      setContacts([]);
+      setRawContacts([]);
+      setTagIdsByContact({});
       setLoading(false);
       return;
     }
@@ -212,22 +238,27 @@ export default function ContactsPage() {
       .in('contact_id', contactIds);
     if (seq !== fetchSeq.current) return; // superseded by a newer fetch
 
-    const tagsByContact: Record<string, string[]> = {};
+    const nextTagsByContact: Record<string, string[]> = {};
     contactTags?.forEach((ct) => {
-      if (!tagsByContact[ct.contact_id]) tagsByContact[ct.contact_id] = [];
-      tagsByContact[ct.contact_id].push(ct.tag_id);
+      if (!nextTagsByContact[ct.contact_id]) nextTagsByContact[ct.contact_id] = [];
+      nextTagsByContact[ct.contact_id].push(ct.tag_id);
     });
 
-    const enriched: ContactWithTags[] = contactRows.map((c) => ({
-      ...c,
-      tags: (tagsByContact[c.id] ?? [])
-        .map((tid) => tagsMap[tid])
-        .filter(Boolean),
-    }));
-
-    setContacts(enriched);
+    setRawContacts(contactRows);
+    setTagIdsByContact(nextTagsByContact);
     setLoading(false);
-  }, [supabase, page, search, selectedTagIds, tagsMap, t]);
+  }, [supabase, page, debouncedSearch, selectedTagIds, t]);
+
+  const contacts = useMemo<ContactWithTags[]>(
+    () =>
+      rawContacts.map((c) => ({
+        ...c,
+        tags: (tagIdsByContact[c.id] ?? [])
+          .map((tid) => tagsMap[tid])
+          .filter(Boolean),
+      })),
+    [rawContacts, tagIdsByContact, tagsMap],
+  );
 
   // Load-once-on-mount-ish data fetches. Each setter inside runs
   // inside an async promise completion (Supabase await), not
@@ -246,6 +277,7 @@ export default function ContactsPage() {
   function openAddForm() {
     setEditContact(null);
     setEditContactTags([]);
+    setFormMounted(true);
     setFormOpen(true);
   }
 
@@ -256,11 +288,13 @@ export default function ContactsPage() {
       .eq('contact_id', contact.id);
     setEditContact(contact);
     setEditContactTags(data ?? []);
+    setFormMounted(true);
     setFormOpen(true);
   }
 
   function openDetail(contactId: string) {
     setDetailContactId(contactId);
+    setDetailMounted(true);
     setDetailOpen(true);
   }
 
@@ -373,7 +407,10 @@ export default function ContactsPage() {
           {canEditSettings && (
             <Button
               variant="outline"
-              onClick={() => setCustomFieldsOpen(true)}
+              onClick={() => {
+                setCustomFieldsMounted(true);
+                setCustomFieldsOpen(true);
+              }}
               className="border-border text-muted-foreground hover:bg-muted"
             >
               <SlidersHorizontal className="size-4" />
@@ -384,7 +421,10 @@ export default function ContactsPage() {
             variant="outline"
             canAct={canEdit}
             gateReason={tGate('reasons.addOrImportContacts')}
-            onClick={() => setImportOpen(true)}
+            onClick={() => {
+              setImportMounted(true);
+              setImportOpen(true);
+            }}
             className="border-border text-muted-foreground hover:bg-muted"
           >
             <Upload className="size-4" />
@@ -750,38 +790,44 @@ export default function ContactsPage() {
       )}
 
       {/* Contact Form Dialog */}
-      <ContactForm
-        open={formOpen}
-        onOpenChange={setFormOpen}
-        contact={editContact}
-        contactTags={editContactTags}
-        onSaved={() => {
-          fetchContacts();
-          fetchTags();
-        }}
-        onViewExisting={(id) => {
-          setFormOpen(false);
-          openDetail(id);
-        }}
-      />
+      {formMounted && (
+        <ContactForm
+          open={formOpen}
+          onOpenChange={setFormOpen}
+          contact={editContact}
+          contactTags={editContactTags}
+          onSaved={() => {
+            fetchContacts();
+            fetchTags();
+          }}
+          onViewExisting={(id) => {
+            setFormOpen(false);
+            openDetail(id);
+          }}
+        />
+      )}
 
       {/* Contact Detail Sheet */}
-      <ContactDetailView
-        open={detailOpen}
-        onOpenChange={setDetailOpen}
-        contactId={detailContactId}
-        onUpdated={fetchContacts}
-      />
+      {detailMounted && (
+        <ContactDetailView
+          open={detailOpen}
+          onOpenChange={setDetailOpen}
+          contactId={detailContactId}
+          onUpdated={fetchContacts}
+        />
+      )}
 
       {/* Import Modal */}
-      <ImportModal
-        open={importOpen}
-        onOpenChange={setImportOpen}
-        onImported={fetchContacts}
-      />
+      {importMounted && (
+        <ImportModal
+          open={importOpen}
+          onOpenChange={setImportOpen}
+          onImported={fetchContacts}
+        />
+      )}
 
       {/* Custom Fields Manager (admin+) */}
-      {canEditSettings && (
+      {canEditSettings && customFieldsMounted && (
         <CustomFieldsManager
           open={customFieldsOpen}
           onOpenChange={setCustomFieldsOpen}

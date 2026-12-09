@@ -34,6 +34,10 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatCurrency } from "@/lib/currency";
 import { cn } from "@/lib/utils";
+import {
+  fetchAdminOverview,
+  getCachedAdminOverview,
+} from "@/lib/admin/overview-client";
 
 interface FinancePayload {
   currency: string;
@@ -76,17 +80,15 @@ const DEAL_STATUS_BADGE: Record<"open" | "won" | "lost", string> = {
 };
 
 export default function AdminFinancePage() {
-  const [payload, setPayload] = useState<FinancePayload | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [payload, setPayload] = useState<FinancePayload | null>(() =>
+    getCachedAdminOverview<FinancePayload>(),
+  );
+  const [loading, setLoading] = useState(() => !getCachedAdminOverview());
   const [statusFilter, setStatusFilter] = useState<"all" | "open" | "won" | "lost">("all");
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/admin/overview", { cache: "no-store" })
-      .then(async (res) => {
-        if (!res.ok) throw new Error("Failed to load finance data");
-        return (await res.json()) as FinancePayload;
-      })
+    fetchAdminOverview<FinancePayload>("Failed to load finance data")
       .then((body) => {
         if (!cancelled) setPayload(body);
       })
