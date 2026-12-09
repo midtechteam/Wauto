@@ -5,10 +5,6 @@ import { isPlatformAdminUser } from "@/lib/auth/platform-admin";
 import { AdminShell } from "./admin-shell";
 
 export const metadata: Metadata = {
-  title: {
-    default: "Admin Dashboard",
-    template: "%s — Admin",
-  },
   robots: {
     index: false,
     follow: false,
